@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Realtime Chat</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              brand: {
+                50: '#eff6ff',
+                100: '#dbeafe',
+                200: '#bfdbfe',
+                300: '#93c5fd',
+                400: '#60a5fa',
+                500: '#3b82f6',
+                600: '#2563eb',
+                700: '#1d4ed8',
+                800: '#1e40af',
+                900: '#1e3a8a',
+              },
+            },
+          },
+        },
+      };
+    </script>
+    <style>
+      @keyframes notif-in {
+        from {
+          opacity: 0;
+          transform: translateX(1.5rem);
+        }
+        to {
+          opacity: 1;
+          transform: translateX(0);
+        }
+      }
+      @keyframes notif-out {
+        from {
+          opacity: 1;
+          transform: translateX(0);
+        }
+        to {
+          opacity: 0;
+          transform: translateX(1.5rem);
+        }
+      }
+      .notification {
+        animation: notif-in 0.25s ease-out both;
+      }
+      .notification.leaving {
+        animation: notif-out 0.2s ease-in forwards;
+      }
+    </style>
+  </head>
+  <body
+    class="h-screen overflow-hidden bg-slate-950 text-slate-100 antialiased"
+  >
+    <!-- Login overlay -->
+    <div
+      id="loginOverlay"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 backdrop-blur"
+    >
+      <div
+        class="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900 p-8 shadow-2xl"
+      >
+        <div class="mb-6 text-center">
+          <div
+            class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-brand-600 text-2xl"
+          >
+            💬
+          </div>
+          <h1 class="text-xl font-bold">Realtime Chat</h1>
+          <p class="mt-1 text-sm text-slate-400">NestJS · Socket.IO · Prisma</p>
+        </div>
+        <form id="loginForm" class="space-y-4">
+          <div>
+            <label
+              for="emailInput"
+              class="mb-1 block text-sm font-medium text-slate-300"
+            >
+              Email
+            </label>
+            <input
+              id="emailInput"
+              type="email"
+              maxlength="254"
+              autocomplete="email"
+              placeholder="e.g. alice@example.com"
+              class="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30"
+            />
+          </div>
+          <div>
+            <label
+              for="passwordInput"
+              class="mb-1 block text-sm font-medium text-slate-300"
+            >
+              Password
+            </label>
+            <input
+              id="passwordInput"
+              type="password"
+              maxlength="128"
+              autocomplete="current-password"
+              placeholder="At least 8 characters"
+              class="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30"
+            />
+          </div>
+          <p id="loginError" class="hidden text-sm text-red-400"></p>
+          <button
+            id="loginSubmit"
+            type="submit"
+            class="w-full rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold transition hover:bg-brand-500 active:scale-[0.98]"
+          >
+            Log in
+          </button>
+          <button
+            id="loginModeToggle"
+            type="button"
+            class="w-full text-center text-xs text-slate-400 transition hover:text-slate-200"
+          >
+            No account? Create one
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Main app -->
+    <div id="app" class="hidden h-full">
+      <div class="flex h-full">
+        <!-- Mobile sidebar backdrop -->
+        <div
+          id="sidebarBackdrop"
+          class="fixed inset-0 z-30 hidden bg-slate-950/60 backdrop-blur-sm md:hidden"
+        ></div>
+
+        <!-- Sidebar -->
+        <aside
+          id="sidebar"
+          class="fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85%] -translate-x-full flex-col border-r border-slate-800 bg-slate-900 shadow-2xl transition-transform duration-300 md:static md:z-auto md:translate-x-0 md:shadow-none"
+        >
+          <div
+            class="flex items-center gap-2 border-b border-slate-800 px-4 py-4"
+          >
+            <div
+              class="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600 text-lg"
+            >
+              💬
+            </div>
+            <div>
+              <h1 class="text-sm font-bold leading-tight">Realtime Chat</h1>
+              <p id="sidebarNickname" class="text-xs text-slate-400"></p>
+            </div>
+            <button
+              id="logoutButton"
+              title="Log out"
+              class="ml-auto rounded-lg border border-slate-700 px-2 py-1 text-xs font-medium text-slate-400 transition hover:border-red-500/50 hover:text-red-400"
+            >
+              Log out
+            </button>
+            <span
+              id="connectionStatus"
+              class="h-2.5 w-2.5 rounded-full bg-slate-600"
+              title="Connecting"
+            ></span>
+          </div>
+
+          <div class="flex-1 overflow-y-auto px-3 py-3">
+            <p
+              class="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-slate-500"
+            >
+              Rooms
+            </p>
+            <ul id="roomsList" class="space-y-1"></ul>
+
+            <form id="createRoomForm" class="mt-4 flex gap-2">
+              <input
+                id="newRoomInput"
+                type="text"
+                maxlength="50"
+                autocomplete="off"
+                placeholder="New room name…"
+                class="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30"
+              />
+              <button
+                type="submit"
+                title="Create room"
+                class="rounded-lg bg-slate-700 px-3 py-1.5 text-sm font-semibold transition hover:bg-slate-600"
+              >
+                ＋
+              </button>
+            </form>
+
+            <p
+              class="mb-2 mt-6 px-1 text-xs font-semibold uppercase tracking-wider text-slate-500"
+            >
+              Direct Messages
+            </p>
+            <ul id="dmList" class="space-y-1"></ul>
+
+            <form id="newDmForm" class="mt-4 flex gap-2">
+              <input
+                id="newDmInput"
+                type="email"
+                maxlength="254"
+                autocomplete="off"
+                placeholder="DM an email…"
+                class="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30"
+              />
+              <button
+                type="submit"
+                title="Start a direct message"
+                class="rounded-lg bg-slate-700 px-3 py-1.5 text-sm font-semibold transition hover:bg-slate-600"
+              >
+                ＋
+              </button>
+            </form>
+
+            <p
+              class="mb-2 mt-6 px-1 text-xs font-semibold uppercase tracking-wider text-slate-500"
+            >
+              Online
+            </p>
+            <ul id="usersList" class="space-y-1"></ul>
+          </div>
+        </aside>
+
+        <!-- Main panel -->
+        <main class="flex min-w-0 flex-1 flex-col">
+          <header
+            class="flex items-center gap-3 border-b border-slate-800 bg-slate-900/60 px-3 py-3 md:px-4"
+          >
+            <button
+              id="menuButton"
+              type="button"
+              title="Toggle sidebar"
+              class="rounded-lg border border-slate-700 p-2 text-slate-300 transition hover:bg-slate-800 md:hidden"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                class="h-4 w-4"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M4 6h16M4 12h16M4 18h16"
+                />
+              </svg>
+            </button>
+            <div class="min-w-0">
+              <h2 id="roomTitle" class="truncate text-sm font-bold">—</h2>
+              <p id="roomMeta" class="truncate text-xs text-slate-400">
+                Select a room
+              </p>
+            </div>
+            <button
+              id="leaveButton"
+              class="ml-auto shrink-0 rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-red-500/50 hover:text-red-400"
+            >
+              Leave
+            </button>
+          </header>
+
+          <div
+            id="messages"
+            class="flex-1 space-y-3 overflow-y-auto px-3 py-3 sm:px-4 sm:py-4"
+          ></div>
+
+          <div
+            id="typingIndicator"
+            class="hidden px-4 pb-1 text-xs italic text-slate-400 sm:px-6"
+          ></div>
+
+          <form
+            id="messageForm"
+            class="flex items-center gap-2 border-t border-slate-800 bg-slate-900/60 px-3 py-3 sm:px-4"
+          >
+            <input
+              id="messageInput"
+              type="text"
+              maxlength="2000"
+              autocomplete="off"
+              placeholder="Type a message…"
+              class="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30 disabled:cursor-not-allowed disabled:opacity-50"
+              disabled
+            />
+            <button
+              id="sendButton"
+              type="submit"
+              class="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold transition hover:bg-brand-500 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+              disabled
+            >
+              Send
+            </button>
+          </form>
+        </main>
+      </div>
+    </div>
+
+    <!-- Toast (general / error messages) -->
+    <div
+      id="toast"
+      class="pointer-events-none fixed inset-x-0 top-4 z-[60] hidden justify-center px-4"
+    >
+      <div
+        id="toastBody"
+        class="flex items-center gap-2 rounded-xl border border-slate-700/80 bg-slate-900/95 px-4 py-2.5 text-sm text-slate-200 shadow-2xl backdrop-blur"
+      ></div>
+    </div>
+
+    <!-- DM notifications -->
+    <div
+      id="notifications"
+      class="pointer-events-none fixed inset-x-4 top-4 z-[70] flex flex-col items-stretch gap-2 sm:inset-x-auto sm:right-4 sm:w-80"
+    ></div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

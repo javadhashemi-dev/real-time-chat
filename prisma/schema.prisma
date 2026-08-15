@@ -1,0 +1,48 @@
+// Prisma schema for the real-time chat application
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+}
+
+model Room {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  createdAt DateTime  @default(now())
+  messages  Message[]
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  roomId    String
+  email     String
+  content   String
+  createdAt DateTime @default(now())
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId, createdAt])
+}
+
+model DirectMessage {
+  id             String   @id @default(cuid())
+  senderEmail    String
+  recipientEmail String
+  content        String
+  createdAt      DateTime @default(now())
+
+  @@index([senderEmail, createdAt])
+  @@index([recipientEmail, createdAt])
+}

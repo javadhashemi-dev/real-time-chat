@@ -1,0 +1,18 @@
+node_modules
+# Keep environment variables out of version control
+.env
+
+/src/generated/prisma
+
+/dist
+/coverage
+
+# SQLite database files
+*.db
+*.db-journal
+
+# Local AI tooling scaffolding (installed by prisma init; not part of the app)
+.agents/
+.claude/
+.windsurf/
+skills-lock.json

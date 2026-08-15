@@ -1,0 +1,12 @@
+node_modules
+dist
+coverage
+.env
+*.db
+*.db-journal
+src/generated/prisma
+.git
+.gitignore
+AGENTS.md
+README.md
+docker-compose.yml
